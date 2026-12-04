@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Spoj · odjezdy MHD</title>
+  <meta name="description" content="Spoj – odjezdy metra, tramvají, trolejbusů a autobusů v Praze, Brně, Ostravě, Plzni a dalších českých městech s živou 3D mapou vozidel.">
+  <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+  <link rel="apple-touch-icon" href="assets/img/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('metropy.theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="map" class="map" role="region" aria-label="Mapa MHD"></div>
+
+  <aside class="panel" id="panel" aria-label="Odjezdy">
+    <button class="sheet-handle" id="sheetHandle" aria-label="Rozbalit panel"><span></span></button>
+
+    <header class="panel-head">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" class="brand-bg"/>
+          <g fill="none" stroke-width="3" stroke-linecap="round">
+            <path d="M7.5 9.5H11c4.2 0 5.2 6.5 10 6.5" stroke="var(--A)"/>
+            <path d="M7.5 22.5H11c4.2 0 5.2-6.5 10-6.5" stroke="var(--C)"/>
+            <path d="M7.5 16H21" stroke="var(--B)"/>
+          </g>
+          <circle cx="7.5" cy="9.5" r="2.1" fill="var(--A)"/>
+          <circle cx="7.5" cy="16" r="2.1" fill="var(--B)"/>
+          <circle cx="7.5" cy="22.5" r="2.1" fill="var(--C)"/>
+          <circle cx="22.5" cy="16" r="4.4" fill="#fff"/>
+          <circle cx="22.5" cy="16" r="1.9" class="brand-bg"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">Spoj</span>
+          <button class="city-btn" id="cityBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="cityMenu">
+            <svg class="city-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>
+            <span id="cityName">Praha</span>
+            <svg class="city-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="city-menu" id="cityMenu" role="menu" aria-label="Vybrat město" hidden></div>
+        </div>
+      </div>
+      <div class="clock" aria-live="off">
+        <span class="clock-time"><span id="clockHM">--:--</span><span class="clock-s" id="clockS">:--</span></span>
+        <span class="clock-date" id="clockDate"></span>
+      </div>
+    </header>
+
+    <div class="search-row">
+      <div class="mode-pick" id="modePick">
+        <button class="mode-pick-btn" id="modeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modeMenu" data-mode="metro">
+          <span class="mp-tile" id="modeTile" aria-hidden="true"></span>
+          <svg class="mp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="mode-menu" id="modeMenu" role="menu" aria-label="Zobrazená doprava" hidden></div>
+      </div>
+      <div class="search" role="search">
+        <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input id="search" type="text" placeholder="Hledat zastávku…" autocomplete="off" spellcheck="false"
+               aria-label="Hledat stanici" role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list">
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        <button class="search-locate" id="nearestBtn" title="Najít nejbližší stanici" aria-label="Najít nejbližší stanici">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" class="fill"/></svg>
+        </button>
+        <ul class="search-results" id="searchResults" role="listbox" hidden></ul>
+      </div>
+    </div>
+
+    <div class="quick" id="quick" aria-label="Rychlý výběr stanice"></div>
+
+    <nav class="tabs" role="tablist" id="tabs">
+      <button role="tab" class="tab" data-tab="station" aria-selected="true">Odjezdy</button>
+      <button role="tab" class="tab" data-tab="lines" aria-selected="false">Linky</button>
+      <span class="tab-indicator" aria-hidden="true"></span>
+    </nav>
+
+    <div class="panel-body" id="panelBody">
+      <section class="view" id="viewStation" role="tabpanel"></section>
+      <section class="view" id="viewLines" role="tabpanel" hidden></section>
+    </div>
+
+    <footer class="panel-foot">
+      <button class="source-chip" id="sourceChip" title="Zdroj dat">
+        <span class="source-dot"></span><span id="sourceText">Jízdní řád · model</span>
+      </button>
+      <button class="ghost-btn" id="settingsBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+        Živá data
+      </button>
+    </footer>
+  </aside>
+
+  <div class="network" id="network" aria-label="Provoz linek"></div>
+
+  <div class="map-ctrl" role="toolbar" aria-label="Ovládání mapy">
+    <div class="ctrl-group">
+      <button id="zoomIn" title="Přiblížit" aria-label="Přiblížit"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="zoomOut" title="Oddálit" aria-label="Oddálit"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    </div>
+    <div class="ctrl-group">
+      <button id="tiltBtn" class="ctrl-text" title="Přepnout 3D pohled" aria-label="3D pohled" aria-pressed="true">3D</button>
+    </div>
+    <div class="ctrl-group">
+      <button id="resetView" title="Celá síť" aria-label="Zobrazit celou síť"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button id="themeBtn" title="Světlý / tmavý režim" aria-label="Přepnout motiv"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" class="fill"/></svg></button>
+    </div>
+  </div>
+
+  <dialog class="dialog" id="settings">
+    <form method="dialog" class="dialog-inner" id="settingsForm">
+      <header class="dialog-head">
+        <h2>Zdroj dat</h2>
+        <button class="icon-close" value="cancel" aria-label="Zavřít"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <p class="dialog-text">
+        Bez klíče počítá Spoj odjezdy metra z <strong>orientačního modelu intervalů</strong>
+        (špička, sedlo, večer, víkend) a odjezdy tramvají a autobusů z <strong>jízdních řádů PID</strong> (otevřená data GTFS).
+      </p>
+      <p class="dialog-text">
+        Pro <strong>živé odjezdy</strong> vložte API klíč otevřených dat Golemio. Klíč se ukládá jen ve vašem
+        prohlížeči a posílá se pouze na <code>api.golemio.cz</code>.
+      </p>
+      <p class="dialog-text">
+        Klíč získáte zdarma: zaregistrujte se na
+        <a href="https://api.golemio.cz/api-keys/" target="_blank" rel="noopener">api.golemio.cz/api-keys</a>,
+        potvrďte e-mail, přihlaste se a vygenerujte klíč.
+      </p>
+      <label class="field">
+        <span>API klíč Golemio</span>
+        <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…">
+      </label>
+      <p class="dialog-status" id="tokenStatus"></p>
+      <footer class="dialog-actions">
+        <button type="button" class="btn btn-quiet" id="tokenClear">Odebrat klíč</button>
+        <button type="submit" class="btn btn-primary" value="save" id="tokenSave">Uložit</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
+  <script src="assets/js/cities.js"></script>
+  <script>
+    /* Načte data zvoleného města (?city=… nebo poslední volba) a pak aplikaci. */
+    (function () {
+      var C = window.SPOJ_CITIES;
+      var q = new URLSearchParams(location.search).get('city');
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('metropy.city')); } catch (e) {}
+      var id = q && C.byId[q] ? q : saved && C.byId[saved] ? saved : 'praha';
+      var city = window.SPOJ_CITY = C.byId[id];
+      var files = (city.metro ? ['assets/js/data.js'] : []).concat([city.file, 'assets/js/surface.js', 'assets/js/app.js']);
+      files.forEach(function (src) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.async = false;
+        document.body.appendChild(s);
+      });
+    })();
+  </script>
+</body>
+</html>
